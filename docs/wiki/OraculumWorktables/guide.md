@@ -4,466 +4,277 @@ title: OraculumWorktables 配方编写指南
 
 # OraculumWorktables 配方编写指南（CraftTweaker & KubeJS）
 
-本文档介绍如何通过 **CraftTweaker（ZenScript）** 和 **KubeJS（JavaScript）** 为 OraculumWorktables 的工作台添加自定义配方。
+本指南适用于 **Minecraft 1.20.1 / Forge 的模组 0.0.8** 和 **Minecraft 1.21.1 / NeoForge 的模组 1.0.2**。两版均支持 CraftTweaker 和 KubeJS，编写同一条配方时选择其中一种即可。完整脚本见[配方示例](./examples)，English version: [Recipe Scripting Guide](./guide-en)。
 
-> 模组同时支持两套脚本系统，二选一即可。新项目推荐使用 **KubeJS**；CraftTweaker 仍然完全可用。
+## 一、先确认游戏版本
 
----
+| 项目 | 1.20.1 / Forge | 1.21.1 / NeoForge |
+|---|---|---|
+| 模组版本 | `0.0.8` | `1.0.2` |
+| 模组及配方命名空间 | `oraculum_worktables` | `oraculumworktables` |
+| KubeJS 入口 | `event.recipes.oraculum_worktables` | `event.recipes.oraculumworktables` |
+| CraftTweaker 导入前缀 | `mods.oraculum_worktables` | `mods.oraculumworktables` |
+| 通用物品标签 | `forge:`，如 `forge:ingots/iron` | `c:`，如 `c:ingots/iron` |
+| 物品附加数据 | NBT，如 `StoredEnchantments` | 数据组件，如 `minecraft:stored_enchantments` |
 
-## 一、基础概念
+`minecraft:logs`、`minecraft:pickaxes` 等原版标签保持原名。脚本中的物品、标签、流体和音效 ID 必须在当前实例中存在。
 
-### 1.1 桌型（Table Type）
+## 二、桌型、等级与配方字段
 
-每种职业对应一种桌型，配方与桌型一一绑定。共 15 种：
+共 15 种桌型：`tailor`（裁缝）、`carpenter`（木匠）、`mason`（石匠）、`blacksmith`（铁匠）、`jeweler`（珠宝匠）、`basic`（基础）、`engineer`（工程师）、`mage`（法师）、`scribe`（抄写员）、`chemist`（化学家）、`farmer`（农夫）、`chef`（厨师）、`designer`（设计师）、`tanner`（制革匠）、`potter`（陶工）。
 
-`tailor`（裁缝）、`carpenter`（木匠）、`mason`（石匠）、`blacksmith`（铁匠）、`jeweler`（珠宝匠）、`basic`（基础）、`engineer`（工程师）、`mage`（法师）、`scribe`（抄写员）、`chemist`（化学家）、`farmer`（农夫）、`chef`（厨师）、`designer`（设计师）、`tanner`（制革匠）、`potter`（陶工）
+| 等级 ID | 等级 |
+|---|---|
+| `0` | 工作台 `worktable` |
+| `1` | 工作站 `workstation` |
+| `2` | 工坊 `workshop` |
 
-### 1.2 等级（Tier）
-
-每种桌型有三个等级，高等级可使用低等级配方：
-
-| 等级 | 名称 | id |
-|------|------|----|
-| 工作台 | `worktable` | 0 |
-| 工作站 | `workstation` | 1 |
-| 工坊 | `workshop` | 2 |
-
-配方通过 `minimumTier` / `maximumTier`（0~2）限定可在哪些等级使用。默认 `minimumTier=0`、`maximumTier=2`（全等级可用）。
-
-### 1.3 配方类型
-
-- **有序配方（shaped）**：按 `pattern`（图案）+ `key`（符号映射）摆放，类似工作台有序合成。
-- **无序配方（shapeless）**：只看材料种类与数量，不看摆放位置。
-
-### 1.4 配方可配置项一览
+`minimumTier` / `maximumTier` 的默认值为 `0` / `2`。配方所需的网格、工具数量、副材料和流体容量也会决定最低可用等级；设置较低的 `minimumTier` 不会绕过这些要求。
 
 | 字段 | 含义 | 默认值 |
-|------|------|--------|
-| `result` | 主输出物品 | 必填 |
-| `pattern` + `key` | 有序配方图案（仅 shaped） | shaped 必填 |
-| `ingredients` | 无序配方材料列表（仅 shapeless） | shapeless 必填 |
-| `tools` | 所需工具（最多 3 个），每个含耐久消耗、可选 NBT 匹配（`matchNbt`） | 无 |
-| `secondaryIngredients` | 副材料（最多 9 个，放在副输入格） | 无 |
+|---|---|---|
+| `result` | 主输出 | 必填 |
+| `pattern` + `key` | 有序配方的图案与符号映射 | 有序配方必填 |
+| `ingredients` | 无序配方主材料 | 无序配方必填，不能为空 |
+| `tools` | 工具及耐久消耗，最多 3 个 | 无 |
+| `secondaryIngredients` | 副材料，最多 9 个 | 无，可省略或传 `[]` |
 | `consumeSecondaryIngredients` | 是否消耗副材料 | `true` |
-| `fluidIngredient` | 流体消耗 | 无 |
-| `extraOutput` | 额外产出（最多 3 个，可带概率） | 无 |
-| `minimumTier` / `maximumTier` | 等级限制（0~2） | `0` / `2` |
-| `experienceRequired` | 所需经验点数 | `0` |
-| `levelRequired` | 所需经验等级 | `0` |
-| `consumeExperience` | 是否消耗经验/等级 | `true` |
-| `mirrored` | 有序配方是否允许镜像匹配（仅 shaped） | `true` |
-| `group` | 配方分组（JEI 合并显示） | 空 |
-| `craftSound` | 合成时播放的音效（已注册的音效 ID 字符串）。单次合成播放一次；Shift 批量合成也只播放一次，不会按产出数量重复 | 空 |
-
----
-
-## 二、CraftTweaker（ZenScript）
-
-脚本放在 `scripts/` 目录，文件后缀 `.zs`。
-
-### 2.1 入口与链式写法
-
-```zenscript
-import mods.oraculumworktables.Recipe;
-import mods.oraculumworktables.Type;
-import mods.oraculumworktables.Tier;
-
-// 通过 Recipe.type(桌型) 开始，链式调用各项，最后 register()
-Recipe.type(Type.BLACKSMITH)
-    .shaped([
-        [<item:minecraft:iron_ingot>, <item:minecraft:iron_ingot>],
-        [<item:minecraft:iron_ingot>, <item:minecraft:iron_ingot>]
-    ])
-    .output(<item:minecraft:iron_block>)
-    .register();
-```
-
-### 2.2 可用方法
-
-| 方法 | 说明 |
-|------|------|
-| `Recipe.type(Type.XXX)` | 指定桌型，返回配方构建器 |
-| `.shaped(IIngredient[][])` | 有序配方，二维数组即图案（自动生成 pattern/key） |
-| `.shapeless(IIngredient[])` | 无序配方 |
-| `.output(IItemStack)` | 主输出 |
-| `.tool(IIngredient, int damage)` | 添加一个工具及其耐久消耗（最多调用 3 次） |
-| `.fluid(IFluidStack)` | 流体消耗 |
-| `.secondary(IIngredient[])` | 副材料（默认消耗） |
-| `.secondary(IIngredient[], bool consume)` | 副材料，并指定是否消耗 |
-| `.extra(IItemStack, float chance)` | 额外产出及概率（0.0~1.0，最多 3 个） |
-| `.mirrored(bool)` | 是否允许镜像（仅 shaped） |
-| `.restrict(Tier min)` | 最低等级限制（最高默认 WORKSHOP） |
-| `.restrict(Tier min, Tier max)` | 等级范围限制 |
-| `.experience(int)` / `.experience(int, bool consume)` | 所需经验点数 |
-| `.level(int)` / `.level(int, bool consume)` | 所需经验等级 |
-| `.craftSound(String)` | 合成音效（已注册音效 ID，如 `"minecraft:block.anvil.use"`）；每次合成手势仅播放一次 |
-| `.register()` | 注册（自动生成配方名） |
-| `.register(String name)` | 注册并指定配方名 |
-
-> 注意：`.experience(...)` 与 `.level(...)` 互斥，调用其一会清零另一项。
-
-### 2.3 完整示例
-
-```zenscript
-import mods.oraculumworktables.Recipe;
-import mods.oraculumworktables.Type;
-import mods.oraculumworktables.Tier;
-
-// 铁匠有序配方：需要钻石镐（消耗 10 耐久），消耗 1000mB 水，
-// 限定工作站及以上等级，需 5 级经验，并有 50% 概率额外产出钻石。
-Recipe.type(Type.BLACKSMITH)
-    .shaped([
-        [<item:minecraft:iron_ingot>, <item:minecraft:iron_ingot>, <item:minecraft:iron_ingot>],
-        [<item:minecraft:iron_ingot>, <item:minecraft:stick>,      <item:minecraft:iron_ingot>],
-        [<item:minecraft:air>,        <item:minecraft:stick>,      <item:minecraft:air>]
-    ])
-    .tool(<item:minecraft:diamond_pickaxe>, 10)
-    .fluid(<fluid:minecraft:water> * 1000)
-    .secondary([<item:minecraft:coal>], false)
-    .extra(<item:minecraft:diamond>, 0.5)
-    .restrict(Tier.WORKSTATION, Tier.WORKSHOP)
-    .level(5)
-    .mirrored(true)
-    .register("my_iron_machine");
-
-// 厨师无序配方
-Recipe.type(Type.CHEF)
-    .shapeless([<item:minecraft:wheat>, <item:minecraft:wheat>, <item:minecraft:wheat>])
-    .output(<item:minecraft:bread>)
-    .register();
-```
-
----
+| `fluidIngredient` | 所需流体 | 无 |
+| `extraOutput` | 额外产出及概率，最多 3 个 | 无 |
+| `minimumTier` / `maximumTier` | 等级范围 | `0` / `2` |
+| `experienceRequired` / `levelRequired` | 所需经验点数 / 等级 | `0` / `0` |
+| `consumeExperience` | 是否消耗经验 / 等级 | `true` |
+| `mirrored` | 有序配方是否允许镜像 | `true` |
+| `group` | 配方分组 | 空 |
+| `craftSound` | 已注册的合成音效 ID | 空 |
 
 ## 三、KubeJS（JavaScript）
 
-脚本放在 `kubejs/server_scripts/` 目录，文件后缀 `.js`。配方在 `ServerEvents.recipes` 事件中添加。
+脚本放入实例的 `kubejs/server_scripts/`，扩展名为 `.js`，在 `ServerEvents.recipes` 中注册配方。修改后执行 `/reload`。
 
-### 3.1 访问方式
+### 3.1 构造配方
 
-每个桌型有两个配方函数：
+每种桌型都有 `<桌型>_shaped(result, pattern, key)` 和 `<桌型>_shapeless(result, ingredients)`。`result` 可以是物品 ID 或 `Item.of(...)`。
 
+::: code-group
+
+```js [1.21.1 NeoForge]
+ServerEvents.recipes(event => {
+  const art = event.recipes.oraculumworktables
+  art.engineer_shaped('minecraft:piston', ['IRI', 'IRI'], {
+    I: 'minecraft:iron_ingot', R: 'minecraft:redstone'
+  })
+    .tools([{ item: 'minecraft:iron_pickaxe', damage: 2 }])
+    .secondaryIngredients(['minecraft:copper_ingot', 'minecraft:copper_ingot'])
+    .id('oraculumworktables:engineer_piston')
+
+  art.basic_shapeless(Item.of('minecraft:oak_planks', 4), ['minecraft:oak_log'])
+    .id('oraculumworktables:basic_planks')
+})
 ```
-event.recipes.oraculumworktables.<桌型>_shaped(result, pattern, key)
-event.recipes.oraculumworktables.<桌型>_shapeless(result, ingredients)
+
+```js [1.20.1 Forge]
+ServerEvents.recipes(event => {
+  const art = event.recipes.oraculum_worktables
+  art.engineer_shaped('minecraft:piston', ['IRI', 'IRI'], {
+    I: 'minecraft:iron_ingot', R: 'minecraft:redstone'
+  })
+    .tools([{ item: 'minecraft:iron_pickaxe', damage: 2 }])
+    .secondaryIngredients(['minecraft:copper_ingot', 'minecraft:copper_ingot'])
+    .id('oraculum_worktables:engineer_piston')
+
+  art.basic_shapeless(Item.of('minecraft:oak_planks', 4), ['minecraft:oak_log'])
+    .id('oraculum_worktables:basic_planks')
+})
 ```
 
-例如 `event.recipes.oraculumworktables.blacksmith_shaped(...)`、`event.recipes.oraculumworktables.chef_shapeless(...)`。
+:::
 
-### 3.2 构造参数
+两版均允许省略 `.secondaryIngredients(...)` 或设置 `.secondaryIngredients([])`。不需要放入 `minecraft:air` 作为占位；主材料和非空副材料中的每个材料仍需有效。
 
-- **有序**：`(result, pattern, key)`
-  - `result`：物品（字符串 id 或 `Item.of(...)`）
-  - `pattern`：字符串数组，如 `['XXX', 'X X', 'XXX']`
-  - `key`：符号→材料 的对象，如 `{ X: 'minecraft:iron_ingot' }`
-- **无序**：`(result, ingredients)`
-  - `ingredients`：材料数组，如 `['minecraft:wheat', 'minecraft:wheat']`
-
-### 3.3 链式可选项（builder 方法）
-
-构造后可链式调用以下方法（方法名与字段同名）：
+### 3.2 链式选项
 
 | 方法 | 说明 |
-|------|------|
-| `.mirrored(bool)` | 是否镜像（仅 shaped） |
+|---|---|
+| `.tools([...])` | 工具及单次耐久消耗 |
+| `.secondaryIngredients([...])` | 副材料 |
+| `.consumeSecondaryIngredients(false)` | 副材料只作催化，不消耗 |
+| `.fluidIngredient({...})` | 流体及数量，单位 mB |
+| `.extraOutput([...])` | 额外产出及 `0.0`～`1.0` 概率 |
+| `.minimumTier(n)` / `.maximumTier(n)` | 等级范围 |
+| `.experienceRequired(n)` / `.levelRequired(n)` | 经验点数 / 等级要求 |
+| `.consumeExperience(false)` | 经验要求只作门槛 |
+| `.mirrored(bool)` | 是否允许镜像，仅有序配方 |
 | `.group(string)` | 配方分组 |
-| `.secondaryIngredients([...])` | 副材料数组 |
-| `.consumeSecondaryIngredients(bool)` | 是否消耗副材料 |
-| `.tools([...])` | 工具数组（见下方格式） |
-| `.extraOutput([...])` | 额外产出数组（见下方格式） |
-| `.fluidIngredient({...})` | 流体消耗（见下方格式） |
-| `.minimumTier(int)` / `.maximumTier(int)` | 等级范围（0~2） |
-| `.experienceRequired(int)` | 所需经验点数 |
-| `.levelRequired(int)` | 所需经验等级 |
-| `.consumeExperience(bool)` | 是否消耗经验/等级 |
-| `.craftSound(string)` | 合成音效（已注册音效 ID，如 `'minecraft:block.anvil.use'`）；每次合成手势仅播放一次 |
+| `.craftSound(string)` | 合成音效 |
+| `.id('namespace:path')` | 固定配方 ID，便于重载和查找 |
 
-### 3.4 特殊字段的 JSON 格式
+### 3.3 工具、流体与额外产出
 
-`tools` / `extraOutput` / `fluidIngredient` 使用模组原生 JSON 结构，直接以 JS 对象书写：
+以下是可接在配方构造后面的链式选项片段：
 
-```js
-// 工具：item/tag 为材料，damage 为耐久消耗
-.tools([
-  { item: 'minecraft:diamond_pickaxe', damage: 10 },
-  { tag: 'forge:tools/hammers',        damage: 5  }
-])
+::: code-group
 
-// 额外产出：item + count + chance（概率 0.0~1.0）
-.extraOutput([
-  { item: 'minecraft:diamond', count: 1, chance: 0.5 }
-])
+```js [1.21.1 NeoForge]
+.tools([{ item: 'minecraft:diamond_pickaxe', damage: 10 }])
+.fluidIngredient({ id: 'minecraft:water', amount: 1000 })
+.extraOutput([{ result: { id: 'minecraft:diamond', count: 1 }, chance: 0.5 }])
+```
 
-// 流体：fluid + amount（毫桶 mB）
+```js [1.20.1 Forge]
+.tools([{ item: 'minecraft:diamond_pickaxe', damage: 10 }])
 .fluidIngredient({ fluid: 'minecraft:water', amount: 1000 })
+.extraOutput([{ item: 'minecraft:diamond', count: 1, chance: 0.5 }])
 ```
 
-### 3.5 完整示例
+:::
 
-```js
+1.21.1 的 1.0.2 也兼容旧示例中的 `fluid` 字段、扁平 `extraOutput`，以及工具的字符串 `item` 和顶层 `tag`。建议新脚本采用上面的本版本格式。工具必须能被工具处理器识别；剪刀、镐、斧等原版耐久工具可以使用，裁皮示例使用剪刀。
+
+### 3.4 附魔书：NBT 与数据组件
+
+::: code-group
+
+```js [1.21.1 NeoForge]
+Item.of('minecraft:enchanted_book', {
+  'minecraft:stored_enchantments': { levels: { 'minecraft:sharpness': 5 } }
+})
+```
+
+```js [1.20.1 Forge]
+Item.of('minecraft:enchanted_book', '{StoredEnchantments:[{id:"minecraft:sharpness",lvl:5s}]}')
+```
+
+:::
+
+上面的表达式可直接用作配方的 `result` 参数。1.21.1 需要指定数量时使用 `Item.of('minecraft:enchanted_book', 1, { ...组件... })`；不要把 1.20.1 的 `StoredEnchantments` 字符串当作第二个参数。旧写法会触发 `Cannot convert ... to int`，使同一事件回调内后续配方不再执行。
+
+1.20.1 的主材料默认忽略 NBT；需要匹配输入 NBT 时，可用 `Item.of(...).strongNBT()` 或 `.weakNBT()`。这些旧版方法不能直接作为 1.21.1 数据组件教程使用。
+
+### 3.5 工具数据匹配（`matchNbt`）
+
+`matchNbt` 默认为 `false`。启用后，1.20.1 比较工具 NBT，1.21.1 比较数据组件，两版均忽略耐久差异。下面的工具必须命名为 `Hammer`，普通未命名铁镐不满足要求。
+
+::: code-group
+
+```js [1.21.1 NeoForge]
+.tools([{
+  item: { id: 'minecraft:iron_pickaxe', components: { 'minecraft:custom_name': '{"text":"Hammer"}' } },
+  damage: 10,
+  matchNbt: true
+}])
+```
+
+```js [1.20.1 Forge]
+.tools([{
+  item: 'minecraft:iron_pickaxe',
+  damage: 10,
+  matchNbt: true,
+  nbt: '{display:{Name:\'{"text":"Hammer"}\'}}'
+}])
+```
+
+:::
+
+1.21.1 中若用 KubeJS 直接创建对应工具，使用 `Item.of('minecraft:iron_pickaxe', { 'minecraft:custom_name': 'Hammer' })`。工具配方的原生 JSON 和 `Item.of` 的组件值转换方式不同，不能直接混用文本表达式。
+
+### 3.6 标签与移除配方
+
+主材料、副材料支持 `'#namespace:path'`。工具标签写作 `{ tag: 'namespace:path' }`，不加 `#`；1.21.1 也可写成 `{ ingredient: { tag: 'namespace:path' } }`。输出必须是具体物品，本文示例中的流体必须是具体流体 ID。
+
+::: code-group
+
+```js [1.21.1 NeoForge]
 ServerEvents.recipes(event => {
-
-  // 铁匠有序配方
-  event.recipes.oraculumworktables.blacksmith_shaped(
-    'minecraft:iron_block',
-    [
-      'III',
-      'ISI',
-      ' S '
-    ],
-    {
-      I: 'minecraft:iron_ingot',
-      S: 'minecraft:stick'
-    }
-  )
-    .tools([{ item: 'minecraft:diamond_pickaxe', damage: 10 }])
-    .fluidIngredient({ fluid: 'minecraft:water', amount: 1000 })
-    .secondaryIngredients(['minecraft:coal'])
+  event.recipes.oraculumworktables.blacksmith_shaped('minecraft:anvil', ['II', 'II'], {
+    I: '#c:ingots/iron'
+  })
+    .tools([{ tag: 'minecraft:pickaxes', damage: 1 }])
+    .secondaryIngredients(['#c:gems/diamond'])
     .consumeSecondaryIngredients(false)
-    .extraOutput([{ item: 'minecraft:diamond', count: 1, chance: 0.5 }])
-    .minimumTier(1)
-    .maximumTier(2)
-    .levelRequired(5)
-    .mirrored(true)
 
-  // 厨师无序配方
-  event.recipes.oraculumworktables.chef_shapeless(
-    'minecraft:bread',
-    ['minecraft:wheat', 'minecraft:wheat', 'minecraft:wheat']
-  )
+  event.remove({ type: 'oraculumworktables:chef_shapeless' })
 })
 ```
 
-### 3.6 移除配方
-
-KubeJS 可按配方类型移除：
-
-```js
+```js [1.20.1 Forge]
 ServerEvents.recipes(event => {
-  // 移除某桌型的全部有序配方
-  event.remove({ type: 'oraculumworktables:blacksmith_shaped' })
-  // 按输出移除
-  event.remove({ output: 'minecraft:iron_block' })
+  event.recipes.oraculum_worktables.blacksmith_shaped('minecraft:anvil', ['II', 'II'], {
+    I: '#forge:ingots/iron'
+  })
+    .tools([{ tag: 'minecraft:pickaxes', damage: 1 }])
+    .secondaryIngredients(['#forge:gems/diamond'])
+    .consumeSecondaryIngredients(false)
+
+  event.remove({ type: 'oraculum_worktables:chef_shapeless' })
 })
 ```
 
----
+:::
 
-## 四、字段对照表（CraftTweaker ↔ KubeJS ↔ JSON）
+也可用 `event.remove({ output: 'minecraft:iron_block' })` 按输出移除配方。
 
-| 含义 | CraftTweaker | KubeJS | JSON 字段 |
-|------|--------------|--------|-----------|
-| 主输出 | `.output(stack)` | 构造参数 `result` | `result` |
-| 有序图案 | `.shaped([[...]])` | 构造参数 `pattern` + `key` | `pattern` + `key` |
-| 无序材料 | `.shapeless([...])` | 构造参数 `ingredients` | `ingredients` |
-| 工具 | `.tool(ing, dmg)` | `.tools([{item,damage}])` | `tools` |
-| 副材料 | `.secondary([...], consume)` | `.secondaryIngredients([...])` + `.consumeSecondaryIngredients(b)` | `secondaryIngredients` / `consumeSecondaryIngredients` |
-| 流体 | `.fluid(fluidStack)` | `.fluidIngredient({fluid,amount})` | `fluidIngredient` |
-| 额外产出 | `.extra(stack, chance)` | `.extraOutput([{item,count,chance}])` | `extraOutput` |
-| 等级范围 | `.restrict(min, max)` | `.minimumTier(n)` + `.maximumTier(n)` | `minimumTier` / `maximumTier` |
-| 经验点数 | `.experience(n)` | `.experienceRequired(n)` + `.consumeExperience(b)` | `experienceRequired` / `consumeExperience` |
-| 经验等级 | `.level(n)` | `.levelRequired(n)` | `levelRequired` |
-| 镜像 | `.mirrored(b)` | `.mirrored(b)` | `mirrored` |
-| 分组 | — | `.group(s)` | `group` |
-| 合成音效 | `.craftSound(s)` | `.craftSound(s)` | `craftSound` |
+## 四、CraftTweaker（ZenScript）
 
----
+脚本放入实例的 `scripts/`，扩展名为 `.zs`。导入名称按游戏版本选择：
 
-## 五、合成音效（craftSound）
+::: code-group
 
-为配方指定合成时播放的音效。取值为**已注册的音效 ID 字符串**（原版或任意模组的音效，例如 `minecraft:block.anvil.use`、`minecraft:entity.player.levelup`）。
+```zenscript [1.21.1 NeoForge]
+import mods.oraculumworktables.Recipe;
+import mods.oraculumworktables.Type;
+import mods.oraculumworktables.Tier;
+```
 
-- 鼠标左键单次合成：播放一次。
-- Shift + 左键批量合成：整次操作**只播放一次**，不会按产出数量重复播放，避免变成噪音。
-- 音效仅对执行合成的玩家本地播放。
-- 指定了 `craftSound` 时，每次播放会**随机升调/降调**，营造锻造般的层次感（彩蛋音效不变调）。
+```zenscript [1.20.1 Forge]
+import mods.oraculum_worktables.Recipe;
+import mods.oraculum_worktables.Type;
+import mods.oraculum_worktables.Tier;
+```
 
-#### 模组内置音效
+:::
 
-模组自带一组锻造类音效，可直接用以下 ID 引用：
-
-| 音效 ID | 说明 |
-|---------|------|
-| `oraculumworktables:craft.forge_hammer` | 锻锤 |
-| `oraculumworktables:craft.file` | 锉刀 |
-| `oraculumworktables:craft.saw` | 锯 |
-| `oraculumworktables:craft.chainsaw` | 链锯 |
-| `oraculumworktables:craft.macerator` | 研磨机 |
-| `oraculumworktables:craft.mortar` | 研钵 |
-| `oraculumworktables:craft.screwdriver` | 螺丝刀 |
-| `oraculumworktables:craft.wirecutter` | 剪线钳 |
-| `oraculumworktables:craft.wrench` | 扳手 |
-| `oraculumworktables:craft.portal_opening` | 传送门开启 |
-| `oraculumworktables:craft_meme` | 内置彩蛋音效 |
-
-CraftTweaker：
+添加导入后，普通物品配方可使用相同的构建方式：
 
 ```zenscript
-Recipe.type(Type.WORKTABLE)
-    .shaped([[<item:minecraft:stick>]])
-    .output(<item:minecraft:torch>)
-    .craftSound("oraculumworktables:craft.forge_hammer")
-    .register();
+Recipe.type(Type.CHEF)
+    .shapeless([<item:minecraft:wheat>, <item:minecraft:wheat>, <item:minecraft:wheat>])
+    .output(<item:minecraft:bread>)
+    .register("chef_bread");
 ```
 
-KubeJS：
+| 方法 | 含义 |
+|---|---|
+| `.shaped(IIngredient[][])` / `.shapeless(IIngredient[])` | 有序 / 无序材料 |
+| `.output(IItemStack)` | 主输出，必须设置 |
+| `.tool(ingredient, damage)` | 添加工具，最多 3 个 |
+| `.tool(ingredient, damage, matchNbt)` | 添加工具并指定数据匹配 |
+| `.secondary(ingredients)` / `.secondary(ingredients, consume)` | 副材料及消耗规则 |
+| `.fluid(IFluidStack)` | 流体，如 `<fluid:minecraft:water> * 1000` |
+| `.extra(stack, chance)` | 额外产出及概率 |
+| `.restrict(min)` / `.restrict(min, max)` | `Tier.WORKTABLE` / `WORKSTATION` / `WORKSHOP` |
+| `.experience(n)` / `.experience(n, consume)` | 经验点数 |
+| `.level(n)` / `.level(n, consume)` | 经验等级 |
+| `.mirrored(bool)` | 有序配方镜像 |
+| `.craftSound(string)` | 合成音效 |
+| `.register()` / `.register(name)` | 注册，可指定名称 |
 
-```js
-event.recipes.oraculumworktables.worktable_shaped(
-  'minecraft:torch',
-  ['S'],
-  { S: 'minecraft:stick' }
-).craftSound('oraculumworktables:craft.forge_hammer')
-```
+`.experience(...)` 与 `.level(...)` 互斥，调用其中一个会清零另一个。1.20.1 的 CraftTweaker NBT 写法是 `.withTag({...})`；示例页保留了这一版的完整脚本，不能只改导入名称就把其中的旧 NBT 用法移植到 1.21.1。
 
-### 5.1 未指定 craftSound 时的彩蛋音效
+## 五、合成音效
 
-若配方未指定 `craftSound`，则在合成时有一定概率播放内置的彩蛋音效（meme）。该行为由配置文件 `oraculumworktables/oraculumworktables-common.toml` 控制：
+`.craftSound(...)` 接受已注册的音效 ID。单次合成播放一次，Shift 批量合成整次也只播放一次，并只对执行合成的玩家播放。原版音效例如 `minecraft:entity.player.levelup`。
 
-| 配置项 | 含义 | 默认值 |
-|--------|------|--------|
-| `enableMemeCraftSound` | 是否启用未指定音效配方的彩蛋音效 | `false` |
-| `memeCraftSoundChance` | 触发彩蛋音效的概率（0.0~1.0） | `0.03` |
+模组内置音效后缀包括 `craft.forge_hammer`、`craft.file`、`craft.saw`、`craft.chainsaw`、`craft.macerator`、`craft.mortar`、`craft.screwdriver`、`craft.wirecutter`、`craft.wrench`、`craft.portal_opening` 和 `craft_meme`，前面加对应版本的模组命名空间，如 `oraculum_worktables:craft.forge_hammer` 或 `oraculumworktables:craft.forge_hammer`。
 
-> 已显式指定 `craftSound` 的配方不受上述配置影响，始终播放指定音效。
+未设置 `craftSound` 时，可由公共配置中的 `enableMemeCraftSound` 和 `memeCraftSoundChance` 控制彩蛋音效；默认分别为 `false` 和 `0.03`。显式设置了音效的配方不受这一回退开关影响。
 
----
+## 六、常见问题与验证
 
-## 六、标签（Tag）支持
+- **副材料报不能为空**：1.21.1 请使用模组 `1.0.2`；副材料允许省略和 `[]`，不要填空气占位。1.20.1 没有复现这一列表校验问题。
+- **附魔书报 `Cannot convert ... to int`**：检查是否把旧版 NBT 参数写进了 1.21.1 脚本，改用第 3.4 节的数据组件写法。
+- **工具不匹配**：核对物品或标签、耐久和 `matchNbt`；启用数据匹配时还需核对名称等全部匹配数据。
+- **1.21.1 导出 schema**：执行 `/kjs export recipe-schema-json oraculumworktables:basic_shaped`，结果在控制台和日志中。每种桌型的有序与无序配方均已注册 schema；该命令不要套用到 1.20.1 的旧版 KubeJS。
+- **服务端与客户端**：1.21.1 的 `1.0.2` 包含工具匹配数据的同步修复，双方应使用同一版本模组。
 
-**输入类**字段支持物品标签（tag），**输出类与流体不支持**。
-
-| 位置 | 能否用 tag |
-|------|-----------|
-| 主材料（shaped 的 `key` / shapeless 的 `ingredients`） | ✅ 支持 |
-| 副材料 `secondaryIngredients` | ✅ 支持 |
-| 工具 `tools` | ✅ 支持 |
-| 主输出 `result` | ❌ 必须为具体物品 |
-| 额外产出 `extraOutput` | ❌ 必须为具体物品 |
-| 流体 `fluidIngredient` | ❌ 必须为具体流体 id |
-
-> 本模组运行于 **1.20.1 Forge**，物品标签命名空间用 `forge:`（如 `forge:ingots/iron`），不是 1.21+ 的 `c:`。
-
-### 6.1 CraftTweaker
-
-CrT 使用 `<tag:items:...>`，可直接作为材料/工具，并支持 `* 数量`：
-
-```zenscript
-Recipe.type(Type.BLACKSMITH)
-    .shaped([
-        [<tag:items:forge:ingots/iron>, <tag:items:forge:ingots/iron>],
-        [<tag:items:forge:ingots/iron>, <tag:items:forge:ingots/iron>]
-    ])
-    .tool(<tag:items:minecraft:pickaxes>, 1)            // 工具用 tag
-    .secondary([<tag:items:forge:gems/diamond>], false)  // 副材料用 tag
-    .output(<item:minecraft:anvil>)                      // 输出仍为具体物品
-    .register("blacksmith_anvil_tag");
-```
-
-### 6.2 KubeJS
-
-`key` / `ingredients` / `secondaryIngredients` 用 `'#命名空间:路径'`；`tools` 因走原生 JSON 透传，用 `{ tag: '命名空间:路径' }`（**不带 `#`**）：
-
-```js
-event.recipes.oraculumworktables.blacksmith_shaped(
-  'minecraft:anvil',
-  ['II', 'II'],
-  { I: '#forge:ingots/iron' }                            // key 用 tag
-)
-  .tools([{ tag: 'minecraft:pickaxes', damage: 1 }])   // 工具 tag：用 tag 字段，不加 #
-  .secondaryIngredients(['#forge:gems/diamond'])         // 副材料用 tag
-  .consumeSecondaryIngredients(false)
-
-event.recipes.oraculumworktables.basic_shapeless(
-  Item.of('minecraft:stick', 4),
-  ['#minecraft:logs']                                    // ingredients 用 tag
-)
-```
-
-> **易错点**：KubeJS 中 `tools` 的标签写在 `tag` 字段且**不加 `#`**，与 `ingredients`/`key` 的 `#` 前缀写法不同。
-
----
-
-## 七、NBT 支持
-
-输入与输出都支持 NBT，但两套脚本的**输入**默认行为相反。
-
-| | 输出（`result` / `extraOutput`） | 输入（`ingredients` / `key` / `secondaryIngredients` / `tools`） |
-|---|---|---|
-| 是否支持 | ✅ | ✅ |
-| 模组层依据 | `CraftingHelper.getItemStack` 读 `nbt` 字段（**禁止 `data`**） | `Ingredient.fromJson` 识别 Forge 的 NBT 匹配类型 |
-
-- **CraftTweaker**：输出用 `<item:...>.withTag({...})`；输入的 `IItemStack` **默认就带 NBT 比对**，`.withTag({...})` 即要求 NBT 一致。
-- **KubeJS**：输出用 `Item.of('id', '{...SNBT...}')`；输入**默认忽略 NBT**，要按 NBT 匹配须显式调 `.strongNBT()`（严格全等）或 `.weakNBT()`（部分匹配）。
-
-> ⚠️ 输入 NBT 默认行为相反：**CrT 默认严格，KubeJS 默认忽略**。这是最易踩的坑。
-
-### 7.1 CraftTweaker（输出一本带锋利 V 的书）
-
-```zenscript
-Recipe.type(Type.MAGE)
-    .shaped([
-        [<item:minecraft:lapis_lazuli>, <item:minecraft:book>, <item:minecraft:lapis_lazuli>],
-        [<item:minecraft:lapis_lazuli>, <item:minecraft:experience_bottle>, <item:minecraft:lapis_lazuli>]
-    ])
-    .level(5)
-    .output(<item:minecraft:enchanted_book>.withTag({StoredEnchantments: [{id: "minecraft:sharpness" as string, lvl: 5 as short}]}))
-    .register("mage_sharpness_book");
-```
-
-### 7.2 KubeJS（输出带附魔的书 / 要求特定 NBT 输入）
-
-```js
-// 输出一本带锋利 V 的附魔书
-event.recipes.oraculumworktables.mage_shaped(
-  Item.of('minecraft:enchanted_book', '{StoredEnchantments:[{id:"minecraft:sharpness",lvl:5s}]}'),
-  ['LBL', 'LEL'],
-  { L: 'minecraft:lapis_lazuli', B: 'minecraft:book', E: 'minecraft:experience_bottle' }
-).levelRequired(5)
-
-// 要求“必须放入特定 NBT 物品”作为材料时，须显式 strongNBT（严格）或 weakNBT（部分）
-event.recipes.oraculumworktables.basic_shapeless(
-  'minecraft:book',
-  [Item.of('minecraft:enchanted_book', '{StoredEnchantments:[{id:"minecraft:sharpness",lvl:5s}]}').strongNBT()]
-)
-```
-
-> - SNBT 里附魔等级 `lvl` 必须是 **short**：KubeJS 写 `5s`、CrT 写 `5 as short`；写成普通整数会匹配/写入失败。
-> - 输出 NBT 用 `nbt`（KubeJS 自动处理，CrT 用 `.withTag`），**不要用 `data`**（模组会直接报错）。
-
-### 7.3 工具按 NBT 匹配（`matchNbt` 开关）
-
-默认情况下，配方工具只按**物品类型**匹配、忽略 NBT（任意同种镐都能用）。给工具加 `matchNbt` 开关后，会额外要求工具的 NBT 一致——并**自动忽略耐久（`Damage`）**，所以磨损的工具仍可用。常用于要求「特定名字的锤子」等。
-
-**CraftTweaker**：`.tool(工具, 耐久消耗, matchNbt)`，第三个参数传 `true`：
-
-```zenscript
-val hammer = <item:minecraft:iron_pickaxe>.withTag({display: {Name: "{\"text\":\"Hammer\"}"}});
-
-Recipe.type(Type.BASIC)
-    .shapeless([<item:minecraft:stone>])
-    .tool(hammer, 10, true)   // 必须是名为 Hammer 的镐
-    .output(<item:minecraft:cobblestone>)
-    .register("hammer_cobble");
-```
-
-**KubeJS**：`tools` 项加 `matchNbt: true`，并用 `nbt` 提供期望 NBT：
-
-```js
-.tools([
-  { item: 'minecraft:iron_pickaxe', damage: 10, matchNbt: true, nbt: '{display:{Name:\'{"text":"Hammer"}\'}}' }
-])
-```
-
-> - `matchNbt` 默认 `false`，老配方行为不变（向后兼容）。
-> - 比较时**忽略耐久**，工具用旧了仍能匹配。
-> - 对 Tinkers' Construct 等定制工具，其 NBT 含材料/修饰信息且每把不同，`matchNbt` 通常不实用；想要「任意材料的某种 TCon 工具」保持默认（不开 `matchNbt`）即可。
-
----
-
-## 八、常见问题
-
-- **配方不生效？** 确认桌型名拼写正确（全小写），且物品/流体 id 存在。可在 JEI 中查看对应桌型分类核对。
-- **工具不被识别？** `tools` 中的 `item`/`tag` 必须是合法材料，`damage` 是单次合成消耗的耐久；并确认该工具在对应工具处理器支持范围内。
-- **等级限制无效？** `minimumTier`/`maximumTier` 取值 0（工作台）、1（工作站）、2（工坊）。
-- **修改后需重载：** KubeJS 用 `/reload`；CraftTweaker 用 `/reload`（部分改动需重进存档）。
+完整 KubeJS 示例覆盖 15 种桌型及标签、命名工具和音效，共 21 条配方。开发服务器验证包含配方加载、JSON 往返和网络序列化；1.21.1 在 KubeJS `2101.7.2-build.369` 与 `build.374` 均通过。详见[配方示例](./examples)。
