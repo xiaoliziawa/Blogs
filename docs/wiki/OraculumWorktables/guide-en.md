@@ -2,136 +2,137 @@
 title: OraculumWorktables Recipe Scripting Guide (EN)
 ---
 
-# OraculumWorktables Recipe Scripting Guide (CraftTweaker & KubeJS)
+# OraculumWorktables Recipe Scripting Guide
 
-This guide covers **mod 0.0.8 on Minecraft 1.20.1 / Forge** and **mod 1.0.2 on Minecraft 1.21.1 / NeoForge**. Both versions support CraftTweaker and KubeJS; choose one system for each recipe. See the [complete examples](./examples-en) or the [Chinese guide](./guide).
+You can add worktable recipes with KubeJS or CraftTweaker. This guide starts with a simple plank recipe, then shows how to add tools, fluids and secondary ingredients. For ready-to-copy scripts, see the [recipe examples](./examples-en).
 
-## 1. Select the Game Version
+The code tabs cover 1.20.1 Forge and 1.21.1 NeoForge. Select the tab for your game version. [中文](./guide)
 
-| Setting | 1.20.1 / Forge | 1.21.1 / NeoForge |
-|---|---|---|
-| Mod version | `0.0.8` | `1.0.2` |
-| Mod and recipe namespace | `oraculum_worktables` | `oraculumworktables` |
-| KubeJS entry point | `event.recipes.oraculum_worktables` | `event.recipes.oraculumworktables` |
-| CraftTweaker import prefix | `mods.oraculum_worktables` | `mods.oraculumworktables` |
-| Common item tags | `forge:`, such as `forge:ingots/iron` | `c:`, such as `c:ingots/iron` |
-| Additional item data | NBT, such as `StoredEnchantments` | Data components, such as `minecraft:stored_enchantments` |
+## 1. Your First KubeJS Recipe
 
-Vanilla tags such as `minecraft:logs` and `minecraft:pickaxes` keep their names. All item, tag, fluid and sound IDs used by a script must exist in the current instance.
-
-## 2. Table Types, Tiers and Fields
-
-There are 15 table types: `tailor`, `carpenter`, `mason`, `blacksmith`, `jeweler`, `basic`, `engineer`, `mage`, `scribe`, `chemist`, `farmer`, `chef`, `designer`, `tanner` and `potter`.
-
-| Tier ID | Tier |
-|---|---|
-| `0` | `worktable` |
-| `1` | `workstation` |
-| `2` | `workshop` |
-
-`minimumTier` / `maximumTier` default to `0` / `2`. Grid dimensions, tool count, secondary ingredients and fluid capacity can raise the minimum tier required by a recipe. Setting a lower `minimumTier` does not bypass those requirements.
-
-| Field | Meaning | Default |
-|---|---|---|
-| `result` | Primary output | Required |
-| `pattern` + `key` | Pattern and symbol mapping | Required for shaped recipes |
-| `ingredients` | Primary ingredients | Required and nonempty for shapeless recipes |
-| `tools` | Tools and durability costs, up to 3 | None |
-| `secondaryIngredients` | Secondary ingredients, up to 9 | Optional; may be omitted or `[]` |
-| `consumeSecondaryIngredients` | Consume secondary ingredients | `true` |
-| `fluidIngredient` | Required fluid | None |
-| `extraOutput` | Extra outputs and chances, up to 3 | None |
-| `minimumTier` / `maximumTier` | Tier range | `0` / `2` |
-| `experienceRequired` / `levelRequired` | XP points / levels required | `0` / `0` |
-| `consumeExperience` | Consume XP / levels | `true` |
-| `mirrored` | Allow mirrored shaped recipes | `true` |
-| `group` | Recipe group | Empty |
-| `craftSound` | Registered craft sound ID | Empty |
-
-## 3. KubeJS (JavaScript)
-
-Place `.js` files in the instance's `kubejs/server_scripts/` directory. Register recipes inside `ServerEvents.recipes` and run `/reload` after editing.
-
-### 3.1 Recipe Constructors
-
-Each table type provides `<tableType>_shaped(result, pattern, key)` and `<tableType>_shapeless(result, ingredients)`. The result can be an item ID or `Item.of(...)`.
+Create `worktables.js` in your modpack's `kubejs/server_scripts/` directory and paste in the code below. Save the file, then run `/reload` in the game.
 
 ::: code-group
 
 ```js [1.21.1 NeoForge]
 ServerEvents.recipes(event => {
-  const art = event.recipes.oraculumworktables
-  art.engineer_shaped('minecraft:piston', ['IRI', 'IRI'], {
-    I: 'minecraft:iron_ingot', R: 'minecraft:redstone'
-  })
-    .tools([{ item: 'minecraft:iron_pickaxe', damage: 2 }])
-    .secondaryIngredients(['minecraft:copper_ingot', 'minecraft:copper_ingot'])
-    .id('oraculumworktables:engineer_piston')
+  const recipes = event.recipes.oraculumworktables
 
-  art.basic_shapeless(Item.of('minecraft:oak_planks', 4), ['minecraft:oak_log'])
+  recipes.basic_shapeless(Item.of('minecraft:oak_planks', 4), ['minecraft:oak_log'])
     .id('oraculumworktables:basic_planks')
+
+  recipes.mason_shaped(Item.of('minecraft:stone_bricks', 4), ['SS', 'SS'], {
+    S: 'minecraft:stone'
+  })
+    .id('oraculumworktables:stone_bricks')
 })
 ```
 
 ```js [1.20.1 Forge]
 ServerEvents.recipes(event => {
-  const art = event.recipes.oraculum_worktables
-  art.engineer_shaped('minecraft:piston', ['IRI', 'IRI'], {
-    I: 'minecraft:iron_ingot', R: 'minecraft:redstone'
-  })
-    .tools([{ item: 'minecraft:iron_pickaxe', damage: 2 }])
-    .secondaryIngredients(['minecraft:copper_ingot', 'minecraft:copper_ingot'])
-    .id('oraculum_worktables:engineer_piston')
+  const recipes = event.recipes.oraculum_worktables
 
-  art.basic_shapeless(Item.of('minecraft:oak_planks', 4), ['minecraft:oak_log'])
+  recipes.basic_shapeless(Item.of('minecraft:oak_planks', 4), ['minecraft:oak_log'])
     .id('oraculum_worktables:basic_planks')
+
+  recipes.mason_shaped(Item.of('minecraft:stone_bricks', 4), ['SS', 'SS'], {
+    S: 'minecraft:stone'
+  })
+    .id('oraculum_worktables:stone_bricks')
 })
 ```
 
 :::
 
-Both versions allow omitting `.secondaryIngredients(...)` or setting `.secondaryIngredients([])`. Do not use `minecraft:air` as a placeholder. Primary ingredients and individual entries in a nonempty secondary list must still be valid.
+The first recipe turns one oak log into four planks at a basic worktable. `basic` selects the table type, and `shapeless` means the ingredients can go anywhere in the grid. The first argument is the output; the second is the ingredient list. The `4` in `Item.of('minecraft:oak_planks', 4)` sets the output count.
 
-### 3.2 Chainable Options
+The second recipe makes stone bricks at a mason worktable. It is shaped: `['SS', 'SS']` describes a two-by-two square, and `S: 'minecraft:stone'` assigns stone to each `S`. Use spaces for empty slots, as in `['S S', ' S ']`.
 
-| Method | Purpose |
-|---|---|
-| `.tools([...])` | Tools and durability cost per craft |
-| `.secondaryIngredients([...])` | Secondary ingredients |
-| `.consumeSecondaryIngredients(false)` | Use secondary ingredients as catalysts |
-| `.fluidIngredient({...})` | Fluid and amount in mB |
-| `.extraOutput([...])` | Extra output and chance from `0.0` to `1.0` |
-| `.minimumTier(n)` / `.maximumTier(n)` | Tier range |
-| `.experienceRequired(n)` / `.levelRequired(n)` | XP points / levels required |
-| `.consumeExperience(false)` | Treat the XP requirement as a threshold |
-| `.mirrored(bool)` | Mirroring, shaped recipes only |
-| `.group(string)` | Recipe group |
-| `.craftSound(string)` | Craft sound |
-| `.id('namespace:path')` | Stable recipe ID for reloading and lookup |
+`.id(...)` gives the recipe a name you can use to find or remove it later. Give each recipe a different ID.
 
-### 3.3 Tools, Fluids and Extra Outputs
+## 2. Choosing a Worktable
 
-The following fragments are chained after a recipe constructor:
+The first part of a recipe function names its profession. For example, `mason_shaped` adds a shaped mason recipe, while `chef_shapeless` adds a shapeless chef recipe.
+
+The available professions are `tailor`, `carpenter`, `mason`, `blacksmith`, `jeweler`, `basic`, `engineer`, `mage`, `scribe`, `chemist`, `farmer`, `chef`, `designer`, `tanner` and `potter`.
+
+Each profession has three tiers: worktable, workstation and workshop, numbered `0`, `1` and `2`. Add `.minimumTier(1).maximumTier(2)` to allow a recipe at workstations and workshops. The default range is `0` to `2`.
+
+The recipe also has to fit the table. Its grid size, tool slots, secondary ingredient slots and fluid capacity can raise the minimum tier it needs.
+
+## 3. Adding Recipe Requirements
+
+### Tools and Secondary Ingredients
+
+This engineer recipe needs an iron pickaxe and two copper ingots. The pickaxe goes in a tool slot and loses 2 durability per craft. The copper goes in the secondary slots, and each craft consumes two ingots.
 
 ::: code-group
 
 ```js [1.21.1 NeoForge]
-.tools([{ item: 'minecraft:diamond_pickaxe', damage: 10 }])
+ServerEvents.recipes(event => {
+  event.recipes.oraculumworktables.engineer_shaped('minecraft:piston', ['IRI', 'IRI'], {
+    I: 'minecraft:iron_ingot', R: 'minecraft:redstone'
+  })
+    .tools([{ item: 'minecraft:iron_pickaxe', damage: 2 }])
+    .secondaryIngredients(['minecraft:copper_ingot', 'minecraft:copper_ingot'])
+})
+```
+
+```js [1.20.1 Forge]
+ServerEvents.recipes(event => {
+  event.recipes.oraculum_worktables.engineer_shaped('minecraft:piston', ['IRI', 'IRI'], {
+    I: 'minecraft:iron_ingot', R: 'minecraft:redstone'
+  })
+    .tools([{ item: 'minecraft:iron_pickaxe', damage: 2 }])
+    .secondaryIngredients(['minecraft:copper_ingot', 'minecraft:copper_ingot'])
+})
+```
+
+:::
+
+Secondary ingredients are consumed by default. Add `.consumeSecondaryIngredients(false)` to keep them as catalysts. If a recipe has no secondary ingredients, leave out `.secondaryIngredients(...)`.
+
+A recipe can require up to 3 tools and 9 secondary ingredients. Vanilla tools with durability, such as pickaxes, axes and shears, can be used.
+
+### Fluids and Extra Outputs
+
+Add these two lines after a recipe to consume 1000 mB of water and give a 50% chance of an extra diamond:
+
+::: code-group
+
+```js [1.21.1 NeoForge]
 .fluidIngredient({ id: 'minecraft:water', amount: 1000 })
 .extraOutput([{ result: { id: 'minecraft:diamond', count: 1 }, chance: 0.5 }])
 ```
 
 ```js [1.20.1 Forge]
-.tools([{ item: 'minecraft:diamond_pickaxe', damage: 10 }])
 .fluidIngredient({ fluid: 'minecraft:water', amount: 1000 })
 .extraOutput([{ item: 'minecraft:diamond', count: 1, chance: 0.5 }])
 ```
 
 :::
 
-Mod 1.0.2 on 1.21.1 also accepts the legacy `fluid` field, flat extra outputs, string tool items and top-level tool tags. Use the version's current format for new scripts. Tools must be recognized by a tool handler; vanilla shears, pickaxes and axes work. The tanner example uses shears.
+`amount` is measured in mB; 1000 mB is one bucket. `chance` ranges from `0` to `1`, so `0.5` means 50%. Leaving it out makes the output guaranteed. A recipe can have up to 3 extra outputs.
 
-### 3.4 Enchanted Books: NBT and Data Components
+### Experience, Mirroring and Groups
+
+These options can also be added after a recipe:
+
+| Example | Effect |
+|---|---|
+| `.experienceRequired(10)` | Require 10 XP points |
+| `.levelRequired(5)` | Require 5 levels |
+| `.consumeExperience(false)` | Check that the player has enough XP without spending it |
+| `.mirrored(false)` | Disable mirrored placement for a shaped recipe |
+| `.group('my_recipes')` | Set the recipe group |
+
+Experience is spent by default, and shaped recipes allow mirroring by default.
+
+## 4. Enchanted and Named Items
+
+### Making an Enchanted Book
+
+Use this `Item.of(...)` expression as the recipe's first argument to produce a Sharpness V book. Version 1.20.1 uses NBT; version 1.21.1 uses data components:
 
 ::: code-group
 
@@ -147,13 +148,11 @@ Item.of('minecraft:enchanted_book', '{StoredEnchantments:[{id:"minecraft:sharpne
 
 :::
 
-Use the expression as the recipe's result. On 1.21.1, specify a count with `Item.of('minecraft:enchanted_book', 1, { ...components... })`. Passing the old `StoredEnchantments` string as the second argument causes `Cannot convert ... to int` and prevents later recipe registrations in the same event callback from running.
+On 1.21.1, put the count second and the components third when you need both: `Item.of('minecraft:enchanted_book', 1, { ... })`. On 1.20.1, the `s` in `lvl:5s` marks the value as a short.
 
-On 1.20.1, primary ingredients ignore NBT by default; use `Item.of(...).strongNBT()` or `.weakNBT()` when input NBT must match. These legacy methods are not instructions for matching 1.21.1 data components.
+### Requiring a Named Tool
 
-### 3.5 Tool Data Matching (`matchNbt`)
-
-`matchNbt` defaults to `false`. When enabled, 1.20.1 compares tool NBT and 1.21.1 compares data components. Both ignore durability differences. These examples require a pickaxe named `Hammer`; an ordinary unnamed pickaxe does not match.
+Tools normally match by item type. The following `.tools(...)` entry also requires the pickaxe to be named `Hammer`. `matchNbt: true` compares NBT on 1.20.1 and data components on 1.21.1. It ignores durability, so a worn pickaxe still works.
 
 ::: code-group
 
@@ -176,11 +175,13 @@ On 1.20.1, primary ingredients ignore NBT by default; use `Item.of(...).strongNB
 
 :::
 
-To create the corresponding tool directly with KubeJS on 1.21.1, use `Item.of('minecraft:iron_pickaxe', { 'minecraft:custom_name': 'Hammer' })`. Native recipe JSON and `Item.of` convert component values differently, so do not interchange their text expressions.
+To create that pickaxe in a 1.21.1 KubeJS script, use `Item.of('minecraft:iron_pickaxe', { 'minecraft:custom_name': 'Hammer' })`.
 
-### 3.6 Tags and Recipe Removal
+## 5. Using Tags as Ingredients
 
-Primary and secondary ingredients accept `'#namespace:path'`. Tool tags use `{ tag: 'namespace:path' }`, without `#`; on 1.21.1, `{ ingredient: { tag: 'namespace:path' } }` is also supported. Outputs require concrete items, and fluids in these examples require concrete fluid IDs.
+Use a tag when a recipe should accept a group of items, such as iron ingots from any mod. Primary and secondary ingredients use `'#tag_name'`; tools use `{ tag: 'tag_name' }`.
+
+The common iron ingot tag is `forge:ingots/iron` on 1.20.1 and `c:ingots/iron` on 1.21.1. Vanilla tags such as `minecraft:logs` and `minecraft:pickaxes` keep their names.
 
 ::: code-group
 
@@ -192,8 +193,6 @@ ServerEvents.recipes(event => {
     .tools([{ tag: 'minecraft:pickaxes', damage: 1 }])
     .secondaryIngredients(['#c:gems/diamond'])
     .consumeSecondaryIngredients(false)
-
-  event.remove({ type: 'oraculumworktables:chef_shapeless' })
 })
 ```
 
@@ -205,18 +204,26 @@ ServerEvents.recipes(event => {
     .tools([{ tag: 'minecraft:pickaxes', damage: 1 }])
     .secondaryIngredients(['#forge:gems/diamond'])
     .consumeSecondaryIngredients(false)
-
-  event.remove({ type: 'oraculum_worktables:chef_shapeless' })
 })
 ```
 
 :::
 
-Use `event.remove({ output: 'minecraft:iron_block' })` to remove recipes by output.
+Outputs still need a specific item ID.
 
-## 4. CraftTweaker (ZenScript)
+## 6. Removing Recipes
 
-Place `.zs` scripts in the instance's `scripts/` directory. Select imports for the game version:
+Call `event.remove(...)` inside `ServerEvents.recipes`. For example, `event.remove({ output: 'minecraft:iron_block' })` removes recipes that produce an iron block.
+
+You can also remove recipes by type. Shapeless chef recipes use `oraculumworktables:chef_shapeless` on 1.21.1 and `oraculum_worktables:chef_shapeless` on 1.20.1:
+
+```js
+event.remove({ type: 'oraculumworktables:chef_shapeless' })
+```
+
+## 7. CraftTweaker (ZenScript)
+
+For CraftTweaker, create a `.zs` file in your modpack's `scripts/` directory. Start with the imports for your game version:
 
 ::: code-group
 
@@ -234,7 +241,7 @@ import mods.oraculum_worktables.Tier;
 
 :::
 
-After the imports, ordinary item recipes use the same builder syntax:
+Then write the recipe and finish with `.register(...)`. This chef recipe turns three wheat into one bread:
 
 ```zenscript
 Recipe.type(Type.CHEF)
@@ -259,22 +266,12 @@ Recipe.type(Type.CHEF)
 | `.craftSound(string)` | Craft sound |
 | `.register()` / `.register(name)` | Register with an optional name |
 
-`.experience(...)` and `.level(...)` are mutually exclusive: each resets the other to zero. CraftTweaker on 1.20.1 uses `.withTag({...})` for NBT. The examples page retains the complete script for that version; changing imports alone does not migrate its legacy NBT to 1.21.1.
+Choose either `.experience(...)` or `.level(...)`; setting one clears the other requirement. Save the script and run `/reload`.
 
-## 5. Craft Sounds
+## 8. Craft Sounds
 
-`.craftSound(...)` accepts a registered sound ID. A single craft plays once, and an entire shift-click batch also plays once. Only the crafting player hears it. A vanilla example is `minecraft:entity.player.levelup`.
+In either KubeJS or CraftTweaker, add `.craftSound("minecraft:entity.player.levelup")` to play the vanilla level-up sound when crafting. Only the player crafting hears it. Shift-clicking a batch plays it once for the whole batch.
 
-Built-in sound suffixes are `craft.forge_hammer`, `craft.file`, `craft.saw`, `craft.chainsaw`, `craft.macerator`, `craft.mortar`, `craft.screwdriver`, `craft.wirecutter`, `craft.wrench`, `craft.portal_opening` and `craft_meme`. Prefix them with the version's mod namespace, such as `oraculum_worktables:craft.forge_hammer` or `oraculumworktables:craft.forge_hammer`.
+For the mod's hammer sound, use `oraculumworktables:craft.forge_hammer` on 1.21.1 or `oraculum_worktables:craft.forge_hammer` on 1.20.1.
 
-When `craftSound` is omitted, `enableMemeCraftSound` and `memeCraftSoundChance` in the common configuration control the optional meme fallback. Their defaults are `false` and `0.03`. Recipes with an explicit sound are not affected by that fallback switch.
-
-## 6. Troubleshooting and Validation
-
-- **Secondary ingredients cannot be empty:** on 1.21.1, use mod `1.0.2`. Omission and `[]` are supported; do not add air placeholders. This list-validation issue was not reproduced on 1.20.1.
-- **An enchanted book causes `Cannot convert ... to int`:** check for old NBT arguments in a 1.21.1 script and use the data component syntax from section 3.4.
-- **A tool does not match:** check its item or tag, durability and `matchNbt`. With data matching enabled, the required name and other matching data must agree.
-- **Exporting a schema on 1.21.1:** run `/kjs export recipe-schema-json oraculumworktables:basic_shaped` and inspect the console or log. Both shapes of every table type have registered schemas. Do not assume this command exists in the old KubeJS version for 1.20.1.
-- **Server and client versions:** mod `1.0.2` on 1.21.1 fixes synchronization of tool matching data; use the same mod version on both sides.
-
-The complete KubeJS script contains 21 recipes covering all 15 table types, tags, named tools and sounds. Development-server validation covers recipe loading, JSON round trips and network serialization. The 1.21.1 examples passed with KubeJS `2101.7.2-build.369` and `build.374`. See the [complete examples](./examples-en).
+Other built-in sounds are `craft.file`, `craft.saw`, `craft.chainsaw`, `craft.macerator`, `craft.mortar`, `craft.screwdriver`, `craft.wirecutter`, `craft.wrench`, `craft.portal_opening` and `craft_meme`. Add the mod prefix for your game version when using them.
